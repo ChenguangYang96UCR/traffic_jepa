@@ -149,11 +149,16 @@ def main():
         old = row["existing_transfer_mae"]
         salt = row["salt_transfer_mae"]
         gain = row["salt_relative_gain_pct"]
+
+        old_text = "--" if old == "" else f"{old:.4f}"
+        salt_text = "--" if salt == "" else f"{salt:.4f}"
+        gain_text = "--" if gain == "" else f"{gain:+.2f}" + "\\%"
+
         latex.append(
             f"{DISPLAY[row['backbone']]} & "
-            f"{'--' if old == '' else f'{old:.4f}'} & "
-            f"{'--' if salt == '' else f'{salt:.4f}'} & "
-            f"{'--' if gain == '' else f'{gain:+.2f}\\%'} \\\\"
+            f"{old_text} & "
+            f"{salt_text} & "
+            f"{gain_text} \\\\"
         )
     latex.extend([
         "\\bottomrule", "\\end{tabular}",

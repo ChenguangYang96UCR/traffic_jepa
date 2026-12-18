@@ -21,6 +21,7 @@ from pathlib import Path
 import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.lines import Line2D
+from matplotlib.ticker import FormatStrFormatter, MultipleLocator
 
 
 MODELS = [
@@ -52,10 +53,6 @@ MODELS = [
      "parameters": 222220, "latency_b1_ms": 0.2873498,
      "latency_b32_ms": 0.2882766, "model_size_mb": 0.8477020,
      "peak_memory_b32_mb": 8.1787109},
-    {"method": "STAEformer-JEPA", "family": "JEPA", "mae": 0.0654236706,
-     "parameters": 635437, "latency_b1_ms": 1.2993997,
-     "latency_b32_ms": 1.9051323, "model_size_mb": 2.4239998,
-     "peak_memory_b32_mb": 22.3574219},
     {"method": "DCRNN", "family": "GNN", "mae": 0.0485580593,
      "parameters": 25932, "latency_b1_ms": 1.4271539,
      "latency_b32_ms": 1.6406471, "model_size_mb": 0.0993042,
@@ -90,47 +87,46 @@ COLORS = {
     "GNN": "#8A68B8",
 }
 
-# Label locations for the default batch-1 latency plot. Values are offsets
-# measured in screen points. The crowded 0.9--1.5 ms region is deliberately
-# fanned out with short leader lines.
-LABEL_OFFSETS_B1 = {
-    "Ours": (-48, -10),
-    "PatchSTG": (-43, 25),
-    "DCRNN": (30, -13),
-    "AGCRN": (39, 14),
-    "SC-JEPA": (-34, 23),
-    "TS-JEPA": (30, 0),
-    "STAEformer-JEPA": (0, -25),
-    "DSTFGCN": (-22, 18),
-    "TESTAM": (-25, 18),
-    "PDFormer": (0, 17),
-    "FlashST": (0, -20),
-    "SDGFormer": (0, 18),
+DISPLAY_NAMES = {
+    "STAEformer-JEPA": "STAEformer\nJEPA",
+}
+
+# DCRNN and AGCRN have almost identical coordinates. Small in-bubble text
+# offsets keep both names readable without moving either data point.
+IN_BUBBLE_TEXT_OFFSETS = {
+    "DCRNN": (0, -7),
+    "AGCRN": (0, 7),
 }
 
 
-def bubble_areas(parameters: np.ndarray) -> np.ndarray:
+def bubble_areas(parameters: np.ndarray, minimum: float,
+                 maximum: float) -> np.ndarray:
     """Map parameter counts to readable marker areas without hiding small models."""
     log_p = np.log10(parameters)
     normalized = (log_p - log_p.min()) / (log_p.max() - log_p.min())
-    return 75.0 + normalized * 390.0
+    return minimum + normalized * (maximum - minimum)
 
 
-def plot(x_key: str, output: Path) -> None:
+def plot(x_key: str, output: Path, bubble_min: float = 220.0,
+         bubble_max: float = 1450.0, figure_width: float = 11.5,
+         figure_height: float = 8.2) -> None:
     plt.rcParams.update({
         "font.family": "DejaVu Sans",
-        "font.size": 10,
-        "axes.labelsize": 11,
-        "axes.titlesize": 13,
-        "legend.fontsize": 9,
+        "font.size": 12,
+        "axes.labelsize": 19,
+        "axes.labelweight": "bold",
+        "axes.titlesize": 16,
+        "xtick.labelsize": 13,
+        "ytick.labelsize": 13,
+        "legend.fontsize": 11,
         "pdf.fonttype": 42,
         "ps.fonttype": 42,
     })
 
     params = np.asarray([m["parameters"] for m in MODELS], dtype=float)
-    areas = bubble_areas(params)
+    areas = bubble_areas(params, bubble_min, bubble_max)
 
-    fig, ax = plt.subplots(figsize=(9.4, 5.4), dpi=180)
+    fig, ax = plt.subplots(figsize=(figure_width, figure_height), dpi=180)
     ax.set_axisbelow(True)
     ax.grid(True, linestyle="--", linewidth=0.7, alpha=0.28)
 
@@ -148,45 +144,43 @@ def plot(x_key: str, output: Path) -> None:
         )
 
     for model in MODELS:
-        if x_key == "latency_b1_ms":
-            dx, dy = LABEL_OFFSETS_B1.get(model["method"], (0, 12))
+        dx, dy = IN_BUBBLE_TEXT_OFFSETS.get(model["method"], (0, 0))
+        display_name = DISPLAY_NAMES.get(model["method"], model["method"])
+        longest_line = max(len(line) for line in display_name.splitlines())
+        if longest_line >= 11:
+            label_size = 8.5
+        elif longest_line >= 9:
+            label_size = 9.0
         else:
-            dx, dy = (0, 11)
+            label_size = 9.5
         ax.annotate(
-            model["method"],
+            display_name,
             xy=(model[x_key], model["mae"]),
             xytext=(dx, dy),
             textcoords="offset points",
             ha="center",
             va="center",
-            fontsize=7.7,
-            fontweight="bold" if model["method"] == "Ours" else "normal",
-            color="#202124",
-            bbox=dict(
-                boxstyle="round,pad=0.13",
-                facecolor="white",
-                edgecolor="none",
-                alpha=0.78,
-            ),
-            arrowprops=dict(
-                arrowstyle="-",
-                color="#8A8A8A",
-                linewidth=0.6,
-                shrinkA=2,
-                shrinkB=5,
-            ),
+            multialignment="center",
+            fontsize=label_size,
+            linespacing=0.88,
+            fontweight="bold",
+            color="#17202A",
             zorder=6,
         )
 
     ax.set_xlabel(X_LABELS[x_key], fontweight="bold")
     ax.set_ylabel("MAE", fontweight="bold")
-    ax.margins(x=0.11, y=0.17)
+    ax.margins(x=0.06, y=0.08)
 
     if x_key == "parameters":
         ax.set_xscale("log")
+    elif x_key in {"latency_b1_ms", "latency_b32_ms"}:
+        ax.xaxis.set_major_locator(MultipleLocator(1.0))
+    ax.yaxis.set_major_locator(MultipleLocator(0.01))
+    ax.yaxis.set_major_formatter(FormatStrFormatter("%.2f"))
 
-    ax.tick_params(axis="both", which="major", width=1.8, length=6)
-    ax.tick_params(axis="both", which="minor", width=1.4, length=3)
+    ax.tick_params(axis="both", which="major", width=2.2, length=7, pad=6)
+    ax.tick_params(axis="both", which="minor", width=1.6, length=4)
     for tick_label in (*ax.get_xticklabels(), *ax.get_yticklabels()):
         tick_label.set_fontweight("bold")
 
@@ -200,26 +194,24 @@ def plot(x_key: str, output: Path) -> None:
     ]
     legend = ax.legend(
         handles=legend_handles,
-        loc="upper left",
-        bbox_to_anchor=(1.01, 1.0),
+        loc="upper right",
         frameon=True,
         title="Model family",
         borderpad=0.65,
         labelspacing=0.55,
         handletextpad=0.5,
-        borderaxespad=0,
+        borderaxespad=0.8,
     )
     legend.get_frame().set_alpha(0.92)
     legend.get_frame().set_linewidth(0.7)
 
-
     for spine in ("top", "right"):
         ax.spines[spine].set_visible(False)
-    ax.spines["left"].set_linewidth(1.8)
-    ax.spines["bottom"].set_linewidth(1.8)
+    ax.spines["left"].set_linewidth(2.5)
+    ax.spines["bottom"].set_linewidth(2.5)
 
-    fig.subplots_adjust(left=0.10, right=0.80, top=0.96, bottom=0.20)
-    fig.savefig(output.with_suffix(".png"), dpi=300, bbox_inches="tight")
+    fig.subplots_adjust(left=0.12, right=0.98, top=0.97, bottom=0.14)
+    fig.savefig(output.with_suffix(".png"), dpi=450, bbox_inches="tight")
     fig.savefig(output.with_suffix(".pdf"), bbox_inches="tight")
     print(f"Saved {output.with_suffix('.png')}")
     print(f"Saved {output.with_suffix('.pdf')}")
@@ -239,8 +231,19 @@ def main() -> None:
         default=Path("mae_efficiency_bubble"),
         help="Output path without extension.",
     )
+    parser.add_argument("--bubble-min", type=float, default=220.0)
+    parser.add_argument("--bubble-max", type=float, default=1450.0)
+    parser.add_argument("--figure-width", type=float, default=11.5)
+    parser.add_argument("--figure-height", type=float, default=8.2)
     args = parser.parse_args()
-    plot(args.x, args.output)
+    plot(
+        args.x,
+        args.output,
+        bubble_min=args.bubble_min,
+        bubble_max=args.bubble_max,
+        figure_width=args.figure_width,
+        figure_height=args.figure_height,
+    )
 
 
 if __name__ == "__main__":
